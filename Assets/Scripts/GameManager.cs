@@ -1,0 +1,286 @@
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UI;
+
+public enum gameStatus
+{
+    next, play, gameover, win
+}
+
+public class GameManager : Singleton<GameManager>
+{
+    [SerializeField] private GameObject spawnPoint;
+    [SerializeField] private Enemy[] enemies;
+    [SerializeField] private int totalEnemies = 3;
+    [SerializeField] private int enemiesPerSpawn;
+    [SerializeField] private int totalWaves = 10;
+    [SerializeField] private Text totalMoneyLbl;
+    [SerializeField] private Text currentWaveLbl;
+    [SerializeField] private Text totalEscapedLbl;
+    [SerializeField] private Text playBtnLbl;
+    [SerializeField] private Text gameBannerLbl;
+    [SerializeField] private Button playBtn;
+    [SerializeField] private GameObject gameplayBanner;
+    [SerializeField] private GameObject pauseBanner;
+    
+
+
+    private int waveNumber = 0;
+    private int totalMoney = 10;
+    private int totalEscaped = 0;
+    private int roundEscaped = 0;
+    private int totalKilled = 0;
+    private int whichEnemiesToSpawn = 0;
+    private int enemiesToSpawn = 0;
+    private gameStatus currentState = gameStatus.play;
+    private AudioSource audioSource;
+    
+    public List<Enemy> EnemyList = new List<Enemy>();
+
+    const float spawnDelay = 0.5f;
+
+    public int TotalEscaped
+    {
+        get
+        {
+            return totalEscaped;
+        }
+        set
+        {
+            totalEscaped = value;
+        }
+    }
+
+     public int RoundEscaped
+    {
+        get
+        {
+            return roundEscaped;
+        }
+         set
+        {
+            roundEscaped = value;
+        }
+    }
+
+     public int TotalKilled
+    {
+        get
+        {
+            return totalKilled;
+        }
+         set
+        {
+            totalKilled = value;
+        }
+    }
+
+    public int TotalMoney 
+    {
+        get
+        {
+            return totalMoney;
+        }
+        set 
+        {
+            totalMoney = value;
+            totalMoneyLbl.text = totalMoney.ToString();
+        }
+    }
+
+    public AudioSource AudioSource
+    {
+        get
+        {
+            return audioSource;
+        }
+    }
+
+    // Start is called before the first frame update
+    void Start()
+    {
+        pauseBanner.SetActive(false);
+        playBtn.gameObject.SetActive(false);
+        audioSource = GetComponent<AudioSource>();
+        ShowMenu();
+    }
+
+    void Update()
+    {
+        HandleEscape();
+    }
+
+    IEnumerator Spawn ()
+    {
+         if (enemiesPerSpawn > 0 && EnemyList.Count < totalEnemies)
+        {
+            for (int i = 0; i < enemiesPerSpawn; i++)
+            {
+                if (EnemyList.Count < totalEnemies)
+                {
+                    Enemy newEnemy = Instantiate(enemies[Random.Range(0, enemiesToSpawn)]) as Enemy;
+                    newEnemy.transform.position = spawnPoint.transform.position;
+                }
+            }
+            yield return new WaitForSeconds(spawnDelay);
+            StartCoroutine(Spawn());
+        }
+    }
+
+    public void RegisterEnemy (Enemy enemy)
+    {
+        EnemyList.Add(enemy);
+    }
+
+    public void UnregisterEnemy (Enemy enemy)
+    {
+        EnemyList.Remove(enemy);
+        Destroy(enemy.gameObject);
+    }
+
+    public void DestroyAllEnemies ()
+    {
+        foreach(Enemy enemy in EnemyList)
+        {
+            Destroy(enemy.gameObject);
+        }
+
+        EnemyList.Clear();
+    }
+
+    public void AddMoney(int ammount)
+    {
+        TotalMoney += ammount;
+    }
+
+    public void SubtractMoney(int ammount)
+    {
+        TotalMoney -= ammount;
+    }
+
+    public void IsWaveOver()
+    {
+        totalEscapedLbl.text = "Escaped " + TotalEscaped + "/10";
+        if ((RoundEscaped + TotalKilled) == totalEnemies)
+        {
+            if (waveNumber <= enemies.Length)
+            {
+                enemiesToSpawn = waveNumber;
+            }
+            SetCurrentGameState();
+            ShowMenu();
+        }
+    }
+
+    public void SetCurrentGameState()
+    {
+        if (TotalEscaped >= 10)
+        {
+            currentState = gameStatus.gameover;
+        }
+        else if (waveNumber == 0 && (TotalKilled + RoundEscaped == 0))
+        {
+            currentState = gameStatus.play;
+        }
+        else if (waveNumber >= totalWaves)
+        {
+            currentState = gameStatus.win;
+        }
+        else
+        {
+            currentState = gameStatus.next;
+        }
+    }
+
+    public void ShowMenu()
+    {
+        switch (currentState)
+        {
+            case gameStatus.gameover:
+                playBtnLbl.text = "Play Again";
+                gameBannerLbl.text = "Game Over";
+                AudioSource.PlayOneShot(SoundManager.Instance.GameOver);
+                break;
+            case gameStatus.next:
+                playBtnLbl.text = "Next Wave";
+                gameBannerLbl.text = "Wave Complete";
+                break;
+            case gameStatus.play:
+                playBtnLbl.text = "Play Game";
+                gameBannerLbl.text = "Castle Defender";
+                break;
+            case gameStatus.win:
+                playBtnLbl.text = "Play Again";
+                gameBannerLbl.text = "You Win";
+                break;
+        }
+        playBtn.gameObject.SetActive(true);
+    }
+
+    public void PauseGame()
+    {
+        Time.timeScale = 0;
+        pauseBanner.SetActive(true);
+    }
+
+    public void ResumeGame()
+    {
+        Time.timeScale = 1;
+        pauseBanner.SetActive(false);
+    }
+
+    public void QuitGame()
+    {
+        Debug.Log("Quitting game...");
+
+#if UNITY_EDITOR
+        // Stop play mode in the editor
+        UnityEditor.EditorApplication.isPlaying = false;
+#else
+        
+         Application.Quit();
+#endif
+    }
+
+
+    public void PlayBtnPressed()
+    {
+        gameplayBanner.SetActive(false);
+        switch(currentState)
+        {
+            case gameStatus.next:
+                waveNumber += 1;
+                totalEnemies += waveNumber;
+                break;
+            default:
+                totalEnemies = 3;
+                TotalEscaped = 0;
+                TotalMoney = 10;
+                enemiesToSpawn = 0;
+                TowerManager.Instance.DestroyAllTowers();
+                TowerManager.Instance.RenameTagsBuildSites();
+                totalMoneyLbl.text = TotalMoney.ToString();
+                totalEscapedLbl.text = "Escaped " + TotalEscaped + "/10";
+                audioSource.PlayOneShot(SoundManager.Instance.NewGame);
+                break;
+        }
+        DestroyAllEnemies();
+        TotalKilled = 0;
+        RoundEscaped = 0;
+        currentWaveLbl.text = "Wave " + (waveNumber + 1);
+        StartCoroutine(Spawn());
+        playBtn.gameObject.SetActive(false);
+    }
+
+    private void HandleEscape()
+    {
+        if (Input.GetKeyDown(KeyCode.Escape))
+        {
+            TowerManager.Instance.DisableDragSprite();
+            TowerManager.Instance.towerBtnPressed = null;
+            TowerManager.Instance.ControlsBanner.SetActive(false);
+        }
+    }
+
+}
